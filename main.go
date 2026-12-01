@@ -153,7 +153,7 @@ func serverRun(args []string) error {
 	dbRefresh := fs.Duration("db-refresh", envDuration("DOCKGATE_DB_REFRESH", 6*time.Hour), "how often to look for a newer vulnerability database")
 	twURL := fs.String("tintwire-url", os.Getenv("DOCKGATE_TINTWIRE_URL"), "Tintwire origin for vulnerability alerts; empty disables alerts (token from DOCKGATE_TINTWIRE_TOKEN)")
 	twChannel := fs.String("tintwire-channel", os.Getenv("DOCKGATE_TINTWIRE_CHANNEL"), "Tintwire channel for alerts; empty uses the token's own channel (required for hook tokens)")
-	alertSev := fs.String("alert-severities", envOr("DOCKGATE_ALERT_SEVERITIES", "CRITICAL,HIGH"), "severities of new fixable findings that alert")
+	alertSev := fs.String("alert-severities", envOr("DOCKGATE_ALERT_SEVERITIES", "CRITICAL,HIGH"), "severities of findings that alert once an image update fixes them (CRITICAL and HIGH only)")
 	tbURL := fs.String("taskboard-url", os.Getenv("DOCKGATE_TASKBOARD_URL"), "Taskboard MCP endpoint for filing actionable-update tasks, e.g. https://taskboard.example.net/mcp; empty disables it (token from DOCKGATE_TASKBOARD_TOKEN)")
 	tbMaxOpen := fs.Int("taskboard-max-open", envInt("DOCKGATE_TASKBOARD_MAX_OPEN", 5), "maximum open update tasks dockgate keeps filed")
 	tbRequirements := fs.String("taskboard-requirements", envOr("DOCKGATE_TASKBOARD_REQUIREMENTS", "runner:local"), "comma-separated requirement tokens routing the tasks")

@@ -53,10 +53,12 @@ update jobs with the approval UI. Fleet and host views are not built yet.
   critical one. When an agent cannot inventory an image (for example one
   whose JAR files need Trivy's Java database), the server inventories the
   same digest from the registry instead.
-- Alerts go out once per repository, vulnerability and package when a
-  fixable finding at an alerting severity (default critical and high) first
-  appears. The first run records existing findings as a baseline and sends
-  one summary instead of hundreds of alerts.
+- Alerts go out once per repository, vulnerability and package when an
+  available image update first fixes a critical or high finding, as shown by
+  the candidate scan. A fixed package version alone does not alert, because
+  the image publisher may not have shipped it yet; those findings stay
+  visible in the UI. The first run records existing findings as a baseline
+  and sends one summary instead of hundreds of alerts.
 
 The agent API uses mutual TLS. Expose its port directly; a proxy that
 terminates TLS in front of it breaks agent authentication.

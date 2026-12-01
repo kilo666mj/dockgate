@@ -77,6 +77,58 @@ func setup(t *testing.T) (*store.Store, string) {
 	return st, "agt_a"
 }
 
+// offerUpdate reports an available update for the db container and scans its
+// candidate image, which has the given findings.
+func offerUpdate(t *testing.T, st *store.Store, s *Scanner, m *fakeMatcher, candidate []store.Finding) {
+	t.Helper()
+	ctx := context.Background()
+	if err := st.SaveReport(ctx, "agt_a", protocol.Report{Containers: []protocol.Container{
+		{ID: "c1", Name: "db", Image: "postgres:16", ImageID: "sha256:pg",
+			Update: &protocol.UpdateCheck{Status: protocol.UpdateAvailable, Reference: "postgres:16", RemoteDigest: "sha256:" + strings.Repeat("3", 64)}},
+	}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	current := m.findings
+	m.findings = candidate
+	defer func() { m.findings = current }()
+	if _, err := s.RegistryPass(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAlertWaitsForFixingUpdate(t *testing.T) {
+	st, _ := setup(t)
+	ctx := context.Background()
+	finding := store.Finding{VulnID: "CVE-1", Pkg: "libssl3", Installed: "3.0", Fixed: "3.1", Severity: "HIGH"}
+	m := &fakeMatcher{version: "db1", findings: []store.Finding{finding}}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	s := &Scanner{Store: st, Matcher: m, Logger: logger}
+	pub := &fakePublisher{}
+	a := &Alerter{Store: st, Publisher: pub, Logger: logger, Severities: []string{"CRITICAL", "HIGH"}}
+	if err := st.SetSetting(ctx, baselineKey, "set"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	a.Check(ctx)
+	if len(pub.cards) != 0 {
+		t.Fatalf("alerted with no update available: %+v", pub.cards)
+	}
+	offerUpdate(t, st, s, m, []store.Finding{finding})
+	a.Check(ctx)
+	if len(pub.cards) != 0 {
+		t.Fatalf("alerted for an update that still has the finding: %+v", pub.cards)
+	}
+	// A database change rematches the candidate, which no longer has it.
+	m.version = "db2"
+	offerUpdate(t, st, s, m, nil)
+	a.Check(ctx)
+	if len(pub.cards) != 1 {
+		t.Fatalf("cards = %d, want one alert once the update fixes the finding", len(pub.cards))
+	}
+}
+
 func TestScannerRematchesOnDBChange(t *testing.T) {
 	st, _ := setup(t)
 	ctx := context.Background()
@@ -114,6 +166,7 @@ func TestAlerterBaselineThenNewFindings(t *testing.T) {
 	if _, err := s.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
+	offerUpdate(t, st, s, m, nil)
 	a.Check(ctx)
 	if len(pub.cards) != 1 || pub.cards[0].Title != "Vulnerability alerting baseline" {
 		t.Fatalf("first check cards = %+v, want one baseline card", pub.cards)
@@ -170,6 +223,7 @@ func TestExpiredIgnoreAlertsAgainWithoutNewScans(t *testing.T) {
 	if _, err := s.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
+	offerUpdate(t, st, s, m, nil)
 	// Baseline, then a new finding alerts.
 	if err := st.SetSetting(ctx, baselineKey, "set"); err != nil {
 		t.Fatal(err)
