@@ -18,8 +18,10 @@ type Publisher interface {
 	Publish(ctx context.Context, card tintwire.Card) (tintwire.Result, error)
 }
 
-// Alerter notifies once per repository, vulnerability and package when a
-// fixable finding at an alerting severity first appears on a running image.
+// Alerter notifies once per repository, vulnerability and package when an
+// available image update first fixes a finding at an alerting severity on a
+// running container. A fixed package version alone does not alert: the image
+// publisher may not have shipped it yet.
 type Alerter struct {
 	Store     *store.Store
 	Publisher Publisher // nil disables alerts
@@ -63,12 +65,24 @@ func (a *Alerter) check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// shortcut: UpdateImpacts compares only CRITICAL and HIGH, so other
+	// alerting severities never alert; widen it if lower ones are wanted.
+	impacts, err := a.Store.UpdateImpacts(ctx, "", now)
+	if err != nil {
+		return err
+	}
+	fixedByUpdate := map[string]bool{}
+	for _, imp := range impacts {
+		for _, f := range imp.Fixes {
+			fixedByUpdate[imp.Host+"|"+imp.Container+"|"+f.VulnID+"|"+f.Pkg] = true
+		}
+	}
 
 	byHost := map[string][]store.HostFinding{}
 	var keys []store.AlertKey
 	seen := map[store.AlertKey]bool{}
 	for _, f := range findings {
-		if !f.Fixable() || !a.alerting(f.Severity) {
+		if !f.Fixable() || !a.alerting(f.Severity) || !fixedByUpdate[f.Host+"|"+f.Container+"|"+f.VulnID+"|"+f.Pkg] {
 			continue
 		}
 		k := store.AlertKey{Repository: store.Repository(f.Image), VulnID: f.VulnID, Pkg: f.Pkg}
@@ -92,7 +106,7 @@ func (a *Alerter) check(ctx context.Context) error {
 		card := tintwire.Card{
 			Channel: a.Channel, Source: "dockgate", Severity: tintwire.SeverityInfo,
 			Title:   "Vulnerability alerting baseline",
-			Summary: fmt.Sprintf("%d fixable %s findings already present across %d hosts were recorded as the baseline. New ones will alert.", len(keys), strings.Join(a.Severities, "/"), len(byHost)),
+			Summary: fmt.Sprintf("%d %s findings that available image updates already fix across %d hosts were recorded as the baseline. New ones will alert.", len(keys), strings.Join(a.Severities, "/"), len(byHost)),
 			Metrics: []tintwire.Metric{{Label: "Findings", Value: len(keys)}, {Label: "Hosts", Value: len(byHost)}},
 		}
 		if _, err := a.Publisher.Publish(ctx, card); err != nil {
@@ -155,8 +169,8 @@ func (a *Alerter) card(host string, fs []store.HostFinding) tintwire.Card {
 	}
 	card := tintwire.Card{
 		Channel: a.Channel, Source: "dockgate", Severity: sev,
-		Title:   fmt.Sprintf("New fixable vulnerabilities on %s", host),
-		Summary: fmt.Sprintf("%d new fixable findings (%d critical) in %d containers. Updating the images should clear them.", len(fs), crit, len(containers)),
+		Title:   fmt.Sprintf("Image updates fix vulnerabilities on %s", host),
+		Summary: fmt.Sprintf("Available image updates fix %d findings (%d critical) in %d containers.", len(fs), crit, len(containers)),
 		Metrics: []tintwire.Metric{{Label: "Findings", Value: len(fs)}, {Label: "Critical", Value: crit}, {Label: "Containers", Value: len(containers)}},
 	}
 	for i, f := range fs {

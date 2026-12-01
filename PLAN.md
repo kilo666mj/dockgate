@@ -161,8 +161,9 @@ cross-fleet questions ("which hosts run anything with CVE-Y?") cheap.
 
 ### Noise control
 
-- Alert only on new findings at or above a configured severity that have a
-  fix available. Everything is still recorded and visible.
+- Alert only on findings at a configured severity that an available image
+  update fixes (the scanned candidate no longer has them). Everything is
+  still recorded and visible.
 - An ignore list scoped to a vulnerability ID, optionally a package or image
   repository, with a required reason and an expiry date. Expired entries
   alert again.
