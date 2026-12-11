@@ -5,7 +5,7 @@ go 1.27.1
 require (
 	github.com/google/go-containerregistry v0.22.1
 	github.com/modelcontextprotocol/go-sdk v1.9.1
-	go.michaelspost.com/mcpkit v0.2.0
+	go.michaelspost.com/mcpkit v0.2.1
 	go.michaelspost.com/oidcrp v0.4.6
 	go.michaelspost.com/tintwire-go v0.5.1
 	modernc.org/sqlite v1.64.0
